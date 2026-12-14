@@ -13,7 +13,7 @@ Interchange has more than one limiter. They all call the same function, `consume
 | Inbound per endpoint | `sys:<code>:<endpoint>` | The endpoint's own `limit.rpm` (only for a system that declares endpoint limits) | `src/app/api/inbound/[systemCode]/[endpoint]/route.ts:352` |
 | Admin API per IP | `admin:ip:<ip>` | 300 per minute (`DEFAULT_ADMIN_IP_RPM`), override with `ADMIN_RATE_LIMIT_IP_RPM` | `core/http/with-admin.ts:128`, `core/http/with-admin.ts:133-136`, `core/http/with-admin.ts:150` |
 | Admin API per user | `admin:user:<user id>` | 120 per minute (`DEFAULT_ADMIN_USER_RPM`), override with `ADMIN_RATE_LIMIT_USER_RPM` | `core/http/with-admin.ts:129`, `core/http/with-admin.ts:165` |
-| Admin export per user | `admin:export:<user id>` | 20 per 600,000 ms (`EXPORT_BUDGET`), spent before the read and refunded when no file results (not on a 413) | `core/services/export-guard.ts` |
+| Admin export per user | `admin:export:<user id>` | 20 per 600,000 ms (`EXPORT_BUDGET`), spent before the read and refunded when no file results, except a 413 (deliberately not refunded, see "Exports (P10a)" below) | `core/services/export-guard.ts` |
 | Login per IP | `login:ip:<ip>` | 50 per 15 minutes (`LOGIN_IP_LIMIT`) | `core/auth/login.ts:22`, `core/auth/login.ts:24`, `core/auth/login.ts:63` |
 | Login per email | `login:email:<hash of the normalised email>` | 10 per 15 minutes (`LOGIN_EMAIL_LIMIT`) | `core/auth/login.ts:22-23`, `core/auth/login.ts:62`, `core/auth/login.ts:64` |
 | Profile update per user | `profile:user:<user id>` | 10 per minute (`PROFILE_UPDATE_LIMIT`) | `core/services/profile.ts:19`, `core/services/profile.ts:29` |
@@ -57,6 +57,18 @@ The shape depends on the surface.
 `Retry-After` is the whole number of seconds until the current window ends, never less than 1 (`core/gateway/rate-limit.ts:74`). `X-RateLimit-Reset` is the epoch second when the window ends (`core/gateway/rate-limit.ts:73`). `Retry-After` is added only when the request was refused (`core/gateway/rate-limit.ts:108`), while the `X-RateLimit-*` set is also sent on an inbound response that was admitted. On an admitted inbound call the headers report the tightest bucket the request consumed (`src/app/api/inbound/[systemCode]/[endpoint]/route.ts:312-319`). The admin API sends the `X-RateLimit-*` headers only on a 429 raised by the per-IP or per-user limiter (`core/http/with-admin.ts:138-140`).
 
 The admin HTTP client surfaces `Retry-After` as `retryAfterSec` on the thrown error, as described in [security.md](security.md#admin-rate-limit).
+
+## Exports (P10a)
+
+The export budget (`admin:export:<user id>`, 20 per 600,000 ms) is spent before the read, so a refused or failed attempt is counted unless it is refunded. What refunds and what does not:
+
+| Outcome | Budget unit |
+|---|---|
+| File built and sent | Spent |
+| Any failure before a file exists (read error, claim failure, all build slots busy with 503) | Refunded |
+| 413 `PAYLOAD_TOO_LARGE` (a file over 4,000,000 bytes, or over 40,000,000 characters of cell text) | Spent, NOT refunded |
+
+The 413 is deliberately not refunded. The read and the build already ran, so refunding it would let a caller repeat an oversized build at no cost; with no refund, repeated oversize requests run into the 20 per window budget and then get 429. The P10a spec first said a 413 refunds. The shipped behaviour differs on purpose, and `test/p10a/export-guard.test.ts` pins it.
 
 ## Fixed window, not sliding
 
