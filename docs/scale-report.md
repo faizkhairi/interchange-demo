@@ -134,6 +134,50 @@ The meaning is unchanged: a cell still equals the `jobs.list` total it links to.
 
 The ids-first read applies to jobs only. The audit and activity default pages also changed (bounded count, fixed page size), and their numbers are in the table above.
 
+## P10c traffic analytics
+
+The harness gained 12 cases for the P10c reads, timed like every other case (30 warm runs after 3 warm-ups, then the cold pass, 500 ms p95 budget, `EXPLAIN (ANALYZE, BUFFERS)` of every case over budget or flagged with a Seq Scan or a large Sort) against the same 1,000,000 activity rows. Each case calls the real service with an input that went through the endpoint's own schema. Ranges are anchored to the run's "now", which is also the newest seeded row: N day buckets are `from` = start of UTC day D and `to` = D + N days - 1 ms (the newest bucket is today); the hour range is 336 hours ending with the current hour.
+
+The activity seed is skewed for these reads (`scripts/scale/seed.sql`, statements `activity` and `endpoint_rate_limits`):
+
+- One hot system (`sys-00002`, never `sys-00001`, so the P10b filter cases stay comparable) owns 20 percent of the rows, picked by a multiplicative hash. Half of its rows go to the 50 named endpoints `ep1` to `ep50`, half to a tail `ep51` to `ep20000`: 20,000 distinct stored paths of the form `/api/inbound/sys-00002/ep<n>`. Every other system keeps `/api/inbound/orders`, except the quiet system (`sys-00003`), which uses `ep1` to `ep20`.
+- `credential_label` is NULL on about 4 percent of rows and on half of the 401 rows; the rest is `primary` 70 percent, `secondary` 20, `ci-bot` 10. The 400 slot was split into 403 (1 percent) and 400 (2 percent), so 4xx totals are unchanged and failed-auth reads see both 401 and 403.
+- Named `endpoint_rate_limit` rows: 50 for the hot system, 20 for the quiet one, 3 for every tenth system.
+
+| Case | Shape | Budget |
+|---|---|---|
+| `analytics.series.day90` | 90 day buckets, all systems, live scope | 500 ms p95 |
+| `analytics.series.day30` | 30 day buckets, all systems | 500 ms p95 |
+| `analytics.series.hour14.oneSystem` | 336 hour buckets, hot system only | 500 ms p95 |
+| `analytics.consumers.90d` | inbound (system, credential label) top 50, 90 days | 500 ms p95 |
+| `analytics.consumers.7d` | same, 7 days | 500 ms p95 |
+| `analytics.endpoints.90d` | calls grouped by stored endpoint (about 20,000 groups), top 50, 90 days | 500 ms p95 |
+| `analytics.endpoints.7d` | same, 7 days | 500 ms p95 |
+| `analytics.failedAuth.90d` | inbound 401 and 403 counts plus the newest 50 rows, 90 days | 500 ms p95 |
+| `analytics.failedAuth.7d` | same, 7 days | 500 ms p95 |
+| `systems.lastCalls.hot` | newest authenticated call of 50 named endpoints, hot system, 30 day window | 500 ms p95 |
+| `systems.lastCalls.quiet` | same, 20 named endpoints, quiet system | 500 ms p95 |
+| `systems.endpointCounts.500` | endpoint counts of a full page of 500 systems | 500 ms p95 |
+
+Results (one `Scale` run, PostgreSQL 17.12, 1,000,000 audit, 2,000,000 job and 1,000,000 activity rows; row counts unchanged after the run; 81 of 81 cases finished, 0 over budget, 0 errors, the 20 minute deadline not hit):
+
+| Case | Warm median (ms) | Warm p95 (ms) | Cold p95 (ms) |
+|---|---|---|---|
+| `analytics.series.day90` | 160.2 | 181.8 | 169.9 |
+| `analytics.series.day30` | 51.9 | 63.9 | 53.9 |
+| `analytics.series.hour14.oneSystem` | 10.8 | 12.9 | 10.8 |
+| `analytics.consumers.90d` | 88.3 | 112.7 | 91.5 |
+| `analytics.consumers.7d` | 6.0 | 6.9 | 9.2 |
+| `analytics.endpoints.90d` | 157.7 | 183.3 | 167.8 |
+| `analytics.endpoints.7d` | 5.9 | 6.2 | 6.9 |
+| `analytics.failedAuth.90d` | 3.6 | 4.3 | 8.4 |
+| `analytics.failedAuth.7d` | 1.4 | 1.5 | 2.4 |
+| `systems.lastCalls.hot` | 16.2 | 28.2 | 17.2 |
+| `systems.lastCalls.quiet` | 1.3 | 1.7 | 1.4 |
+| `systems.endpointCounts.500` | 6.7 | 9.7 | 8.3 |
+
+The slowest read, `analytics.endpoints.90d` (about 20,000 distinct stored paths grouped, then the top 50), peaks at a 183.3 ms p95, 37 percent of the 500 ms budget. No P10c case went over budget and none was flagged for a Seq Scan or a large Sort, so the harness captured no `EXPLAIN` plan for any of them (plans are taken only for those). The decision to add no index in this phase rests on the timings above. If the 90 day endpoint grouping ever approaches the budget, the candidate is a partial index on `activity_log (system_code, lower(endpoint), created_at desc)` for inbound, non-test rows, and its plan must be captured first with the `trial` pass.
+
 ## Limits and caveats
 
 - **One runner, shared cores.** Every number comes from a single CI runner with shared CPU and disk. Treat them as indicative. Run-to-run variance of a few milliseconds is normal, and it is the likely cause of the small drifts listed above.

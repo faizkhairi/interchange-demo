@@ -1,6 +1,6 @@
 # Walkthrough of the live demo
 
-Last updated: 2026-11-17
+Last updated: 2026-12-15
 
 This tour follows an operator through the console at https://interchange-livid.vercel.app/demo. It takes about fifteen minutes. Every name on screen is fictional, and everything you change lives in your browser tab only.
 
@@ -55,13 +55,25 @@ Open **Queue** under Monitor. The cards **Queued**, **Due now**, **Held**, **Wai
 
 ![Queue with its state cards and runner panel](screenshots/queue.png)
 
-## 8. Playground and API reference
+## 8. Analytics, and the Endpoints columns on Systems
+
+Open **Analytics** under Monitor, next to Activity. The page charts the gateway's calls in UTC. The range buttons (24 hours, 7, 14, 30 and 90 days), the system, direction, bucket and scope controls sit above the charts, and the choice is kept in the address, so a link shares the exact view. A range is at most 90 days, and hour buckets cover at most 14 days.
+
+- **Summary and charts.** Tiles show the total and the count of each status class. **Requests**, **Errors** (4xx and 5xx, plus calls with no response) and **Latency** (average and 95th percentile) follow, each with a **Table** view, tooltips and keyboard use. The demo seeds about 2,000 calls over the last 14 days, so the charts are not empty.
+- **Every figure opens Activity.** Press a tile, a chart column or a row of **Consumers**, **Endpoints** or **Failed authentication**: Activity opens with chips for the filters that produced the figure, and its total is the same number.
+- **Export CSV.** Each chart and each of the three lists has an **Export CSV** button (shown to roles that hold the export permission). The file holds exactly the rows the card shows, in UTC. On Systems, the Endpoints figure of a row links to that system's Endpoints tab.
+- **Retention.** A line under the charts says how many days Activity is kept and the oldest call kept. A bucket older than that reads "no data kept", not 0.
+- **A failed refresh.** If a section cannot reload, it keeps its last good data dimmed, with its own error and **Retry**.
+
+Under Configure, the **Systems** list has an **Endpoints** column ("3 inbound, 1 outbound", "open inbound" or "none"). Open a system and go to **Endpoints**: a summary line states how many endpoints are active, and a **Last call** column shows the time, status and failure of each named endpoint's last authenticated call, or "No calls in 30 days". The column appears only for a role that may read the Activity log, so switch **View as** to compare roles.
+
+## 9. Playground and API reference
 
 **Playground** under Operate checks a payload without sending it. Pick a system, paste or edit the **Payload (JSON)**, then press **Validate** to check it against the system's input schema or **Preflight** to run fixed checks on the saved setup. Both are read only. For an active outbound system, **Send as test** queues a test job, which in the demo runs on the in-browser engine.
 
 **API reference** under Configure renders the OpenAPI document for the admin API and the inbound gateway.
 
-## 9. System health
+## 10. System health
 
 Open **System health** under Monitor. The **Platform** card shows the **Scheduler tick** state and **Armed at**, then one row per kind of background run: **Alerts evaluation**, **Health checks**, **Retention** and **Scheduler tick**. Each row links to its runs on the Jobs page. The **Health checks** row shows when a health URL was last probed. Next to it sit **Open critical**, **Open warning** and **Certificates expiring**, and below it a table with every system's health.
 
@@ -71,7 +83,7 @@ At the bottom is the **Alert delivery** panel. Turn on **Post alerts to the webh
 
 ![System health with the Platform card and the Alert delivery panel](screenshots/system-health.png)
 
-## 10. Govern: View as, Roles, Menu, Audit
+## 11. Govern: View as, Roles, Menu, Audit
 
 Switch **View as** to Operator, then Viewer, and watch the menu shrink and the buttons disappear. Then return to Admin:
 
@@ -81,7 +93,7 @@ Switch **View as** to Operator, then Viewer, and watch the menu shrink and the b
 
 ![Roles page with built-in roles](screenshots/roles.png)
 
-## 11. Reset demo
+## 12. Reset demo
 
 Press **Reset demo** in the header. The button changes to **Click again to confirm**, and a second click within three seconds restores the seed data. On a narrow screen it sits at the bottom of the menu drawer. Refreshing the page does the same.
 
