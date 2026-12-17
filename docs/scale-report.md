@@ -1,6 +1,6 @@
 # Scale report
 
-Last updated: 2026-12-14
+Last updated: 2026-12-17
 
 This report records how the audit, jobs and activity lists, and the dashboard reads, behave at production-size data (P10b). It states where the measurement ran and why, the before and after numbers, which indexes were added and which were rejected, why the lists use a bounded count and an offset window instead of keyset paging, and what the numbers cannot tell you. To re-run the harness see the List-scale harness section of `docs/testing.md` in the interchange repository.
 
@@ -83,12 +83,12 @@ Migration `0016_aromatic_la_nuit.sql` adds three indexes. The rule (decided befo
 | Index | Definition | p95 before | p95 after / with the index | Write cost |
 |---|---|---|---|---|
 | `job_failure_code_idx` | `job (failure_code) where failure_code is not null` | 313.5 (jobs.list filter:failureCode) | 22.3 after run, 16.1 in the trial | `failure_code` is written only on failure transitions |
-| `job_system_status_idx` | `job (system_code, status) where is_test = false` | 3,943 (dashboard.queue) | 852 after the code rewrite alone, 503 with the index (median 338) | One btree entry per status change |
+| `job_system_status_idx` | `job (system_code, status) where is_test = false` | 3,943 (dashboard.queue) | 852 after the code rewrite alone, 503 with the index in the 10-run trial (median 338), 345 in the 30-run re-measure with the migration (median 308) | One btree entry per status change |
 | `activity_log_response_code_idx` | `activity_log (response_code, created_at desc nulls first)` | 172 (5xx list), 402 (5xx export) | 26.7 and 113.9 in the trial | About 20 bytes per row, one extra entry per request, insert-only table |
 
 **`job_failure_code_idx`.** The baseline plan is a Parallel Seq Scan over 2,000,000 rows (313.5 ms p95). With the partial index the plan is an index scan over the failed rows only. With the same index created on the baseline code in the trial, p95 was 21.3 ms against 313.5 ms. The jobs table is insert-heavy, but this index is touched only when a job fails.
 
-**`job_system_status_idx`.** The status counts in the queue read use an Index Only Scan on this index. dashboard.queue is still the slowest case: p95 503 ms sits on the 500 ms budget line (median 338 ms). The budget is a p95, so this is borderline, not a pass with margin. The remaining cost is a 118 ms index scan over about 80,000 open jobs using `job_scope_status_idx`. Status updates were already not heap-only (HOT) updates, because `status` is part of other indexes, so the index adds one btree entry per status change and no new class of write. The index also helped jobs.list filter:integrationTypeId (98.6 to 30.4 ms p95), though that case was already inside the budget.
+**`job_system_status_idx`.** The status counts in the queue read use an Index Only Scan on this index. dashboard.queue is still the slowest case. In the trial pass its p95 was 503 ms, on the 500 ms budget line (median 338 ms), but that pass times 10 runs, so its p95 is the single slowest run. The P10c scale run (GitHub Actions run 49450967054, the tree with migration `0016_aromatic_la_nuit.sql` applied by the migrator, `VACUUM ANALYZE` after the seed, the same 2,000,000 jobs) re-measured it: warm median 307.6 ms and p95 344.9 ms over 30 runs, cold p95 335.7 ms over 10 runs. That is inside the budget with about 30 percent to spare. The remaining cost is a 118 ms index scan over about 80,000 open jobs using `job_scope_status_idx`. Status updates were already not heap-only (HOT) updates, because `status` is part of other indexes, so the index adds one btree entry per status change and no new class of write. The index also helped jobs.list filter:integrationTypeId (98.6 to 30.4 ms p95), though that case was already inside the budget.
 
 **`activity_log_response_code_idx`.** The index was trialled with `created_at desc` (nulls first, the Postgres default for a descending column) and ships with the same ordering. A review caught that drizzle's default for `.desc()` emits `NULLS LAST`, which does not match the ordering the trial measured; the schema states `nulls first` explicitly and the generated migration carries it.
 
