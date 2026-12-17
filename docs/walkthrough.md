@@ -18,7 +18,7 @@ The Dashboard opens with **Needs attention**: dead letters awaiting review, fail
 
 ## 3. Catalog and Systems
 
-Under Configure, **Catalog** lists the integration types: each one binds a connector to an authentication policy. **Systems** lists the partner systems registered on those types, with their status (setup, active or suspended), health and rate limit. A new system starts dormant in setup and accepts no traffic until you activate it. The four connector types are described in [connectors.md](connectors.md).
+Under Configure, **Catalog** lists the integration types: each one binds a connector to an authentication policy. **Systems** lists the partner systems registered on those types, with their status (setup, active or suspended), health and rate limit. A new system starts dormant in setup and accepts no traffic until you activate it. The list has a **Rows per page** select (25, 50, 100 or 250) and a **Deleted (N)** tab that shows how many soft-deleted systems it holds; Catalog and Schedules show the same label. On a system's page the header carries the status and the main action (**Activate** while it is in setup or suspended), and a **More actions** menu holds **Dashboard**, **Suspend**, **Deactivate** and **Delete**. The four connector types are described in [connectors.md](connectors.md).
 
 ## 4. A system's page: Credentials
 
@@ -45,7 +45,7 @@ On the Jobs page, switch the view tab to **Dead-letter queue**. Each row is a jo
 - **Retry** opens **Retry this dead letter**. The **Note (optional)** field records why, and **Retry job** queues a fresh attempt.
 - **Discard**, found under the row's menu, opens **Discard this dead letter**. The **Note (required)** field must be filled before **Discard job** is enabled.
 
-Only an entry still awaiting review can be acted on, and the note appears in the job's **Dead letter history** and in the audit log. The same buttons appear on the job's own page.
+Only an entry still awaiting review can be acted on, and the note appears in the job's **Dead letter history** and in the audit log. On the job's own page the header has **Retry** as the main action and a **More actions** menu that holds **Discard**.
 
 ![Job detail of a dead letter awaiting review, with Retry and Discard](screenshots/job-detail.png)
 
@@ -57,7 +57,7 @@ Open **Queue** under Monitor. The cards **Queued**, **Due now**, **Held**, **Wai
 
 ## 8. Analytics, and the Endpoints columns on Systems
 
-Open **Analytics** under Monitor, next to Activity. The page charts the gateway's calls in UTC. The range buttons (24 hours, 7, 14, 30 and 90 days), the system, direction, bucket and scope controls sit above the charts, and the choice is kept in the address, so a link shares the exact view. A range is at most 90 days, and hour buckets cover at most 14 days.
+Open **Analytics** under Monitor, next to Activity. The page charts the gateway's calls in UTC. The range buttons (24 hours, 7, 14, 30 and 90 days), the system, direction, bucket and scope controls sit above the charts, and the choice is kept in the address, so a link shares the exact view. There is no Apply button: a typed value applies after a short pause, Enter applies it at once, and a range that is reversed or not yet complete is not applied. A range is at most 90 days, and hour buckets cover at most 14 days.
 
 - **Summary and charts.** Tiles show the total and the count of each status class. **Requests**, **Errors** (4xx and 5xx, plus calls with no response) and **Latency** (average and 95th percentile) follow, each with a **Table** view, tooltips and keyboard use. The demo seeds about 2,000 calls over the last 14 days, so the charts are not empty.
 - **Every figure opens Activity.** Press a tile, a chart column or a row of **Consumers**, **Endpoints** or **Failed authentication**: Activity opens with chips for the filters that produced the figure, and its total is the same number.
@@ -89,7 +89,7 @@ Switch **View as** to Operator, then Viewer, and watch the menu shrink and the b
 
 - **Roles** lists the built-in roles, marked **Built-in** and read-only, and any custom role you create from a chosen set of permissions.
 - **Menu** lets you reorder the sidebar within its groups, hide entries and pin up to 10 systems. Hiding an entry removes it from the sidebar only and grants nothing.
-- **Audit** lists privileged actions, newest first, searchable by action, target, actor and time. The credential you rotated and the webhook you saved are both there. Security details are in [security.md](security.md).
+- **Audit** lists privileged actions, newest first, searchable by action, target, actor and time (the filters apply as you type, and the page size is a select). The credential you rotated and the webhook you saved are both there. Security details are in [security.md](security.md).
 
 ![Roles page with built-in roles](screenshots/roles.png)
 

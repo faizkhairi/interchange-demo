@@ -234,24 +234,25 @@ P7b adds a production deploy job to the CI workflow and an hourly Health workflo
 
 ### The deploy job (`.github/workflows/ci.yml`)
 
-The `deploy` job runs only on a push to `main`, and only after the `verify` job passes (`needs: verify`, `.github/workflows/ci.yml:170-172`). A pull request never deploys. Its steps, in order:
+The `deploy` job runs only on a push to `main`, and only after the `verify` job passes (`needs: verify`, `.github/workflows/ci.yml:177-179`). A pull request never deploys. Its steps, in order:
 
-1. **Check out** with the full history (`fetch-depth: 0`, needed by the migration gate) and `persist-credentials: false`, so the job token is not left in the git config (`.github/workflows/ci.yml:188-191`).
-2. **Check secrets.** The three repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` must be non-empty. If any is missing the job fails at once with an error that names it, before anything else runs (`.github/workflows/ci.yml:192-201`).
+1. **Check out** with the full history (`fetch-depth: 0`, needed by the migration gate) and `persist-credentials: false`, so the job token is not left in the git config (`.github/workflows/ci.yml:195-198`).
+2. **Check secrets.** The three repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` must be non-empty. If any is missing the job fails at once with an error that names it, before anything else runs (`.github/workflows/ci.yml:199-208`).
 3. **Migration gate** (`scripts/ci/migration-gate.sh`, below).
-4. **Deploy to production**: `npx --yes vercel@50.22.1 deploy --prod --yes --token="$VERCEL_TOKEN" --meta githubCommitSha="$GITHUB_SHA" --build-env APP_COMMIT_SHA="$GITHUB_SHA"` (`.github/workflows/ci.yml:206-217`). The `--build-env` flag hands the commit to the build, which inlines it for `GET /api/version` and the sidebar build label; it is a build variable on this one deploy, not a Vercel project setting, and needs no new secret. The Vercel CLI version is pinned. The token is passed with `--token` because this CLI does not read `VERCEL_TOKEN` from the environment (the first deploy run failed with "No existing credentials found" without it); the org and project ids are read from the environment. GitHub Actions masks the secret in the log, and the runner is discarded after the job. The commit is recorded on the deployment as `githubCommitSha`, which is what the next run's migration gate reads. The deployment URL and the commit go into the job summary.
-5. **Health smoke** (`scripts/ci/health-check.sh`): `GET /api/health` must answer `200` with `status` and `db` both `ok`, tried 3 times 20 seconds apart (`scripts/ci/health-check.sh:1-34`, `.github/workflows/ci.yml:218-219`).
+4. **Set up Node 24** (`actions/setup-node`, pinned like the `verify` job's), because the pinned CLI needs Node 22 or later and the runner's default Node is not guaranteed (`.github/workflows/ci.yml:213-216`).
+5. **Deploy to production**: `npx --yes vercel@69.2.0 deploy --prod --yes --token="$VERCEL_TOKEN" --meta githubCommitSha="$GITHUB_SHA" --build-env APP_COMMIT_SHA="$GITHUB_SHA"` (`.github/workflows/ci.yml:217-228`). The `--build-env` flag hands the commit to the build, which inlines it for `GET /api/version` and the sidebar build label; it is a build variable on this one deploy, not a Vercel project setting, and needs no new secret. The Vercel CLI version is pinned. The token is passed with `--token` explicitly (the first deploy run, on CLI 50.22.1, failed with "No existing credentials found" without it); the org and project ids are read from the environment. GitHub Actions masks the secret in the log, and the runner is discarded after the job. The commit is recorded on the deployment as `githubCommitSha`, which is what the next run's migration gate reads. The deployment URL and the commit go into the job summary.
+6. **Health smoke** (`scripts/ci/health-check.sh`): `GET /api/health` must answer `200` with `status` and `db` both `ok`, tried 3 times 20 seconds apart (`scripts/ci/health-check.sh:1-34`, `.github/workflows/ci.yml:229-230`).
 
 Settings that matter:
 
 | Setting | Value | Why |
 |---|---|---|
-| Permissions | `contents: read` | The job needs nothing else from GitHub (`.github/workflows/ci.yml:175-176`) |
-| Environment variables | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, from repository secrets | `.github/workflows/ci.yml:183-186` |
-| Timeout | 15 minutes | `.github/workflows/ci.yml:174` |
-| Concurrency | group `deploy-production`, `cancel-in-progress: false` | A running deploy is never cancelled (`.github/workflows/ci.yml:177-182`) |
+| Permissions | `contents: read` | The job needs nothing else from GitHub (`.github/workflows/ci.yml:182-183`) |
+| Environment variables | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, from repository secrets | `.github/workflows/ci.yml:190-193` |
+| Timeout | 15 minutes | `.github/workflows/ci.yml:181` |
+| Concurrency | group `deploy-production`, `cancel-in-progress: false` | A running deploy is never cancelled (`.github/workflows/ci.yml:184-189`) |
 
-**Two pushes close together.** The job's concurrency group keeps one run going and at most one waiting. When a third arrives, GitHub replaces the older waiting run with the newer one, so a middle push may never deploy, but the last push always does. The workflow-level group `ci-<ref>` behaves the same for whole runs on `main` (`cancel-in-progress` is on only for pull requests, `.github/workflows/ci.yml:11-14`). A skipped middle push cannot hide a migration, because the migration gate compares against what production serves, not against the previous push.
+**Two pushes close together.** The job's concurrency group keeps one run going and at most one waiting. When a third arrives, GitHub replaces the older waiting run with the newer one, so a middle push may never deploy, but the last push always does. The workflow-level group `ci-<ref>` behaves the same for whole runs on `main` (`cancel-in-progress` is on only for pull requests, `.github/workflows/ci.yml:14-17`). A skipped middle push cannot hide a migration, because the migration gate compares against what production serves, not against the previous push.
 
 ### The migration gate
 
@@ -300,7 +301,7 @@ By default the check calls the project's own production URL (the default in `scr
 
 | Check | Result |
 |---|---|
-| First deploy run | Failed on 2026-11-17 at the deploy step ("No existing credentials found": the CLI does not read `VERCEL_TOKEN` from the environment); production stayed on the previous deployment. After `--token` was added, the next run passed: `verify` 23 minutes, `deploy` 2 minutes 6 seconds, and the production alias moved to a new deployment whose `githubCommitSha` is the pushed commit |
+| First deploy run | Failed on 2026-11-17 at the deploy step ("No existing credentials found": CLI 50.22.1 did not read `VERCEL_TOKEN` from the environment); production stayed on the previous deployment. After `--token` was added, the next run passed: `verify` 23 minutes, `deploy` 2 minutes 6 seconds, and the production alias moved to a new deployment whose `githubCommitSha` is the pushed commit |
 | Migration gate on a push with no migration change | `PASS`, baseline read from the production deployment's `githubCommitSha` |
 | Migration gate failure on a migration push without the marker | Not run live (it needs a real migration push). A dry run of the gate script covered it with a local diff: exit 1 and `FAIL` before any deploy, and exit 0 with the `migration-applied` marker. The same dry run covered the fallbacks: meta missing, meta not in history, `event.before` unreachable or all zeros |
 | Health smoke after deploy | Passed on try 1 (HTTP 200, `status` ok, `db` ok) |
