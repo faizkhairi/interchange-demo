@@ -4,6 +4,8 @@
 
 Interchange is a vendor-neutral integration platform and API gateway. Partners never touch your core: every request passes through one governed point where it is authenticated, confined to its own system, rate-limited and logged. Systems, credentials, endpoints and schedules live in the database, so onboarding a partner is a console action with no redeploy. Outbound and scheduled work runs from a Postgres job queue with capped retry and a dead-letter queue, and an admin console with role-based access operates all of it.
 
+This repository is a showcase: docs, screenshots and the live demo link. The source is private.
+
 ## Live demo
 
 **[Open the live demo](https://interchange-livid.vercel.app/demo)**
